@@ -1,0 +1,46 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage*
+htmlcov/
+.tox/
+.nox/
+
+# Environments and secrets
+.venv/
+venv/
+env/
+ENV/
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Packaging
+build/
+dist/
+*.egg-info/
+*.zip
+
+# Local tools and OS
+.codex/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# Local business data and reports
+*.csv
+*.tsv
+*.xlsx
+*.xls
+report.txt
+data/
