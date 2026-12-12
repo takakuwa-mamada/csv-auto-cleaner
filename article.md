@@ -12,17 +12,7 @@ published: false
 
 そこで、どの集計にどの行を使ったかを説明できるようにしました。CSVを読み込むと、グラフと一緒に欠損件数が表示され、集計表から差額を追えます。
 
-<!-- ここに30秒の動作GIFを挿入。下の画像パスは投稿先に合わせて差し替える。noteでは冒頭の設定部分を外し、この位置にGIFをアップロードする。 -->
-![売上CSVを読み込み、週別に切り替えて外れ値と集計結果を確認する30秒のデモ](/images/csv-lens-demo.gif)
-
-<!-- 撮影メモ（公開時は削除）
-事前に「サンプルCSVを保存」で売上CSVを用意し、画面をアクセスログに変更しておく。
-0〜6秒　売上CSVをドロップ。合計と日付不明1件を映す。
-6〜13秒　週別に切り替え、折れ線の点にカーソルを合わせる。
-13〜20秒　外れ値候補タブで85,000円の2件を映す。
-20〜26秒　集計CSVと要約レポートを順に保存。
-26〜30秒　集計表の「日付不明」行を映し、3,115円を示す。
--->
+![売上CSVを読み込み、週別に切り替えて外れ値と集計結果を確認する30秒のデモ](https://raw.githubusercontent.com/takakuwa-mamada/csv-auto-cleaner/main/images/demo.gif)
 
 ## 週次集計の手順を一つの画面にまとめる
 
@@ -34,8 +24,6 @@ published: false
 python -m pip install -r requirements.txt
 python -m streamlit run app.py --server.address 127.0.0.1
 ```
-
-<!-- 公開前にここへGitHubリポジトリのURLを追加 -->
 
 ## 1. まず文字列として読み込む
 
@@ -60,13 +48,13 @@ df = pd.read_csv(io.StringIO(text), sep=sep, dtype=str, keep_default_na=False)
 日付は「2026年4月1日」「2026/04/01」などの表記を整えてから変換します。変換できない日付には集計用の名前を付けます。
 
 ```python
-x["日付"] = dates(df[d], dayfirst)
-x["期間"] = (
-    x["日付"].dt.to_period(PERIODS[period]).dt.start_time
+df_clean["日付"] = dates(df[d], dayfirst)
+df_clean["期間"] = (
+    df_clean["日付"].dt.to_period(PERIODS[period]).dt.start_time
     .dt.strftime("%Y-%m-%d").fillna("日付不明")
 )
-table = summarize(x, ["期間", "カテゴリ"])
-timeline = summarize(x[x["期間"] != "日付不明"], ["期間"])
+table = summarize(df_clean, ["期間", "カテゴリ"])
+timeline = summarize(df_clean[df_clean["期間"] != "日付不明"], ["期間"])
 ```
 
 集計CSVで「日付不明」を探すと、食品カテゴリに3,115円が残っています。日別の合計にこの金額を足せば、冒頭の4,093,226円と一致します。
@@ -76,7 +64,7 @@ timeline = summarize(x[x["期間"] != "日付不明"], ["期間"])
 今回の実装で特に役立ったのが、Pandasの `min_count=1` です。
 
 ```python
-groups = x.groupby(["期間", "カテゴリ"])["値"]
+groups = df_clean.groupby(["期間", "カテゴリ"])["値"]
 summary = pd.concat(
     [groups.size(), groups.count(), groups.sum(min_count=1), groups.mean()],
     axis=1, keys=["行数", "有効件数", "合計", "平均"]
@@ -110,3 +98,7 @@ flags = (s < q1 - margin) | (s > q3 + margin)
 今回のアプリは「1行が1明細」という前提で動きます。実際の売上CSVでは、1注文が商品ごとに複数行に分かれることがあります。その場合、行数を注文件数として報告すると数字が膨らみます。
 
 導入時にまず確認したいのは、CSVの1行が何を表しているか、返品をどう計上するか、週の始まりを何曜日にするかの3点です。匿名化した数行のCSVと普段の集計表があれば、同じ数字が出るかを照合しながら、列名や集計ルール、出力形式を調整できます。
+
+[ランサーズで相談する](https://www.lancers.jp/profile/mamada_create)
+
+[GitHubでソースコードと起動手順を見る](https://github.com/takakuwa-mamada/csv-auto-cleaner)

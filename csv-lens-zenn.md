@@ -6,7 +6,7 @@ topics: ["python", "pandas", "streamlit", "plotly"]
 published: false
 ---
 
-## 週次レポートを作ったら、売上合計が合わない
+## 週次レポートの売上合計が合わない理由
 
 売上CSVを集計すると **4,093,226円**。ところが日別の売上を足し直すと **4,090,111円**。差額の3,115円はどこへ行ったのでしょうか。
 
@@ -16,7 +16,9 @@ published: false
 
 この記事では、アプリで生成した架空の売上データ838行を使います。
 
-<!-- ここに30秒の動作GIFを挿入。0〜6秒は売上CSVを読み込む、6〜12秒は日別から週別へ切り替えて点にカーソルを合わせる、12〜18秒は外れ値候補の2件を映す、18〜25秒は集計表の末尾で「日付不明」を映す、25〜30秒は集計CSVと要約を保存する。 -->
+![売上CSVの読み込みから集計結果の保存までの30秒デモ](https://raw.githubusercontent.com/takakuwa-mamada/csv-auto-cleaner/main/images/demo.gif)
+
+[GitHubでソースコードと起動手順を見る](https://github.com/takakuwa-mamada/csv-auto-cleaner)
 
 ## CSVを読み込んでから、報告用のファイルを出すまで
 
@@ -27,7 +29,7 @@ published: false
 3. **推移と内訳を見る。** 日別・週別・月別の折れ線グラフと、選んだ指標の上位10カテゴリを示す棒グラフを表示します。点や棒にカーソルを合わせると値を確認できます。
 4. **集計結果を保存する。** 全カテゴリを含む期間別の集計CSVと、最大カテゴリ・最大期間・欠損件数などをまとめたテキストレポートを、それぞれボタン一つで保存できます。
 
-<!-- 画面①　「集計グラフ」タブ。左側の列設定、売上合計、日付不明1件、折れ線・棒グラフを一緒に写す。キャプション案「左側で集計単位を切り替えると、同じ明細を日・週・月の単位で確認できる」 -->
+![週別の売上推移とカテゴリ別の売上合計](https://raw.githubusercontent.com/takakuwa-mamada/csv-auto-cleaner/main/images/dashboard.png)
 
 ## 工夫①　日付が読めなくても、金額を残す
 
@@ -41,11 +43,11 @@ published: false
 
 同じ行に複数の空欄があるため、各件数には重複があります。
 
-ポイントは、集計表と時系列グラフで使う行を分けることです。次のコードで、`x` は整形後の明細、`summarize` は指定した列で行をまとめて集計する関数です。
+ポイントは、集計表と時系列グラフで使う行を分けることです。次のコードでは、`df_clean` は整形後の明細、`summarize` は指定した列で行をまとめて集計する関数です。
 
 ```python
-table = summarize(x, ["期間", "カテゴリ"])
-timeline = summarize(x[x["期間"] != "日付不明"], ["期間"])
+table = summarize(df_clean, ["期間", "カテゴリ"])
+timeline = summarize(df_clean[df_clean["期間"] != "日付不明"], ["期間"])
 ```
 
 「集計表・要約」タブの末尾を確認すると、次の行が残っています。
@@ -56,7 +58,7 @@ timeline = summarize(x[x["期間"] != "日付不明"], ["期間"])
 
 これで、**日別合計4,090,111円 ＋ 日付不明分3,115円 ＝ 全体合計4,093,226円** と照合できます。担当者はこの1件について、正しい取引日を確認すればよいと分かります。
 
-<!-- 画面②　「集計表・要約」タブの表を末尾までスクロールし、「日付不明／食品／3,115」の行を写す。 -->
+![集計表の最終行に残った日付不明の食品売上3,115円](https://raw.githubusercontent.com/takakuwa-mamada/csv-auto-cleaner/main/images/summary.png)
 
 ## 工夫②　0円と金額未入力を区別する
 
@@ -65,11 +67,12 @@ timeline = summarize(x[x["期間"] != "日付不明"], ["期間"])
 そこで「全体で何行あったか」と「金額を計算に使えたのは何件か」を並べて出力します。集計処理の中心は次の部分です。
 
 ```python
-groups = frame.groupby(keys, sort=True, dropna=False)["値"]
-return pd.concat(
-    [groups.size(), groups.count(), groups.sum(min_count=1), groups.mean()],
-    axis=1, keys=["行数", "有効件数", "合計", "平均"]
-).reset_index()
+def summarize(frame, keys):
+    groups = frame.groupby(keys, sort=True, dropna=False)["値"]
+    return pd.concat(
+        [groups.size(), groups.count(), groups.sum(min_count=1), groups.mean()],
+        axis=1, keys=["行数", "有効件数", "合計", "平均"]
+    ).reset_index()
 ```
 
 `size()` はグループ全体の行数、`count()` は値が入っている件数を返します。さらに `sum(min_count=1)` を使い、金額が全件空欄なら合計も空欄にします。売上サンプルでは、838行のうち829件の金額が計算に使われました。
@@ -81,16 +84,17 @@ return pd.concat(
 そこで、金額を小さい順に並べたときの中央50%の幅を使う「IQR法」で、確認したい明細を抽出します。
 
 ```python
+clean = df_clean["値"].dropna()
 q1, q3 = clean.quantile([.25, .75])
 margin = 1.5 * (q3 - q1)
 lo, hi = q1 - margin, q3 + margin
 ```
 
-このサンプルでは上限が13,212円になり、85,000円の2件が候補に挙がりました。「外れ値候補」タブでデータ番号85と334を確認でき、候補だけをCSVで保存できます。番号はヘッダーを除き、最初の明細を1と数えます。
+アプリでは有効な金額が4件未満なら判定を保留します。このサンプルでは上限が13,212円になり、85,000円の2件が候補に挙がりました。「外れ値候補」タブでデータ番号85と334を確認でき、候補だけをCSVで保存できます。番号はヘッダーを除き、最初の明細を1と数えます。
 
 候補は売上合計に残します。現在は全明細に共通の基準を使っているため、商品ごとの価格差が大きい場合は、カテゴリ別に判定する方法も検討できます。
 
-<!-- 画面③　「外れ値候補」タブ。判定範囲、データ番号85・334、85,000円の2件、「候補CSVを保存」ボタンを写す。 -->
+![データ番号85と334の明細が外れ値候補として表示された画面](https://raw.githubusercontent.com/takakuwa-mamada/csv-auto-cleaner/main/images/outliers.png)
 
 ## 同じ画面でアクセスログも集計できる
 
@@ -112,5 +116,6 @@ Pythonを使ったCSVの整形、定期集計の自動化、ダッシュボー�
 
 「1行が1注文か、商品ごとの明細か」といった集計ルールを確認し、現在の帳票と数字を照合できる形で実装をご提案します。
 
-<!-- 公開前にランサーズなどの相談窓口へのリンクをここに追加。noteでは冒頭の設定部分を削除し、タイトルを記事タイトル欄に移す。 -->
+[ランサーズで相談する](https://www.lancers.jp/profile/mamada_create)
 
+[GitHubでソースコードと起動手順を見る](https://github.com/takakuwa-mamada/csv-auto-cleaner)

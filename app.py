@@ -101,19 +101,19 @@ def summarize(frame, keys):
 
 
 def analyze(df, d, c, v, period, dayfirst=False):
-    x = pd.DataFrame({"データ番号": range(1, len(df) + 1)})
-    x["期間"] = "全期間"
+    df_clean = pd.DataFrame({"データ番号": range(1, len(df) + 1)})
+    df_clean["期間"] = "全期間"
     if d:
-        x["日付"] = dates(df[d], dayfirst)
-        x["期間"] = x["日付"].dt.to_period(PERIODS[period]).dt.start_time.dt.strftime("%Y-%m-%d").fillna("日付不明")
-    x["カテゴリ"] = df[c].str.strip().replace("", "未分類") if c else "全体"
-    x["値"] = numbers(df[v]) if v else 1
-    table = summarize(x, ["期間", "カテゴリ"])
-    cats = summarize(x, ["カテゴリ"])
-    timeline = summarize(x[x["期間"] != "日付不明"], ["期間"])
+        df_clean["日付"] = dates(df[d], dayfirst)
+        df_clean["期間"] = df_clean["日付"].dt.to_period(PERIODS[period]).dt.start_time.dt.strftime("%Y-%m-%d").fillna("日付不明")
+    df_clean["カテゴリ"] = df[c].str.strip().replace("", "未分類") if c else "全体"
+    df_clean["値"] = numbers(df[v]) if v else 1
+    table = summarize(df_clean, ["期間", "カテゴリ"])
+    cats = summarize(df_clean, ["カテゴリ"])
+    timeline = summarize(df_clean[df_clean["期間"] != "日付不明"], ["期間"])
     if v:
-        flags, rule = outliers(x["値"])
-        suspects = x.loc[flags].copy()
+        flags, rule = outliers(df_clean["値"])
+        suspects = df_clean.loc[flags].copy()
         unit = "明細"
     elif d:
         flags, rule = outliers(timeline["行数"])
@@ -123,7 +123,7 @@ def analyze(df, d, c, v, period, dayfirst=False):
         flags, rule = outliers(cats["行数"])
         suspects = cats.loc[flags, ["カテゴリ", "行数"]]
         unit = "カテゴリ別件数"
-    return x, table, cats, timeline, suspects, f"{unit} ｜ {rule}"
+    return df_clean, table, cats, timeline, suspects, f"{unit} ｜ {rule}"
 
 
 def csv_bytes(df):
@@ -199,14 +199,14 @@ def main():
     dayfirst = side.checkbox("年が末尾の日付を日/月/年で読む", disabled=not d)
     metric = side.radio("グラフの指標", ["合計", "平均", "行数"] if v else ["行数"],
                         index=int(bool(v and re.search("応答|duration|latency", v, re.I))), horizontal=True)
-    x, table, cats, timeline, suspects, rule = analyze(df, d, c, v, period, dayfirst)
+    df_clean, table, cats, timeline, suspects, rule = analyze(df, d, c, v, period, dayfirst)
     if not v:
         for t in (table, cats, timeline):
             t.drop(columns=["有効件数", "合計", "平均"], inplace=True)
-    missing = x["値"].isna().sum()
-    undated = (x["期間"] == "日付不明").sum()
+    missing = df_clean["値"].isna().sum()
+    undated = (df_clean["期間"] == "日付不明").sum()
     blank = int(df[c].str.strip().eq("").sum()) if c else 0
-    score = {"合計": x["値"].sum(min_count=1), "平均": x["値"].mean(), "行数": len(x)}[metric]
+    score = {"合計": df_clean["値"].sum(min_count=1), "平均": df_clean["値"].mean(), "行数": len(df_clean)}[metric]
     title = f"{v}の{metric}" if v and metric != "行数" else "行数"
     cards = st.columns(4)
     for card, name, val in zip(cards, [title, "カテゴリ数", "日付不明", "外れ値候補"],
@@ -236,7 +236,7 @@ def main():
         "判定方法　四分位範囲の1.5倍を第1・第3四分位点の外側に取る。",
     ]
     if v:
-        report.insert(5, f"有効数値 {len(x)-missing} 件 ／ 合計 {fmt(x['値'].sum(min_count=1))} ／ 平均 {fmt(x['値'].mean())}")
+        report.insert(5, f"有効数値 {len(df_clean)-missing} 件 ／ 合計 {fmt(df_clean['値'].sum(min_count=1))} ／ 平均 {fmt(df_clean['値'].mean())}")
     a, b = st.columns(2)
     a.download_button("集計CSVを保存", csv_bytes(table), "summary.csv", "text/csv", type="primary")
     b.download_button("要約レポートを保存", "\n".join(report).encode("utf-8-sig"), "report.txt", "text/plain")
